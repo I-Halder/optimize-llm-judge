@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "optimize-llm-judge"
+dynamic = ["version"]
+description = "Optimize best-of-k selection with LLM judges: exact error vs number of samples, selection temperature and judge weights, from one pool of samples."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Indranil Halder" }, { name = "Annesya Banerjee" }]
+keywords = ["llm", "llm-as-a-judge", "best-of-k", "best-of-n", "inference-time-scaling", "test-time-compute", "reward-model", "evaluation", "jailbreak", "pass-at-k"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = ["numpy>=1.22", "matplotlib>=3.5", "pyyaml>=5.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.4"]
+
+[project.scripts]
+optimize-llm-judge = "optimize_llm_judge.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/I-Halder/optimize-llm-judge"
+Documentation = "https://github.com/I-Halder/optimize-llm-judge#readme"
+Issues = "https://github.com/I-Halder/optimize-llm-judge/issues"
+Changelog = "https://github.com/I-Halder/optimize-llm-judge/blob/main/CHANGELOG.md"
+
+[tool.setuptools.dynamic]
+version = { attr = "optimize_llm_judge._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B905", "UP007", "UP006", "UP035", "UP038", "B008"]

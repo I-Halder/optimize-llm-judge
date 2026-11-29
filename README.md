@@ -1,0 +1,228 @@
+# optimize-llm-judge
+
+**How many answers should you sample, and how should an LLM judge pick among them?**
+
+[![CI](https://github.com/I-Halder/optimize-llm-judge/actions/workflows/ci.yml/badge.svg)](https://github.com/I-Halder/optimize-llm-judge/actions/workflows/ci.yml)
+[![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue.svg)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Best-of-k is the simplest way to spend more compute at inference time: sample *k* answers and let a judge pick one. With a perfect judge, more samples always help. With a real LLM judge they help only up to a point, after which the judge's mistakes dominate and the picked answer gets *worse*. How sharply the pick follows the judge's scores, set by a selection temperature *T*, matters as much as *k*.
+
+`optimize-llm-judge` measures this trade-off on your task, with your models and your judges, and finds the best *k*, *T* and judge weights:
+
+1. **Sample once.** Generate *K* answers per question with any OpenAI-compatible server, or bring answers you already have.
+2. **Judge once.** Score every answer with a **gold judge** (a checker such as exact match or unit tests, or a strong model) and one or more **proxy judges** (LLM judges, with built-in prompts for math, code and jailbreak safety).
+3. **Get every curve.** For every *k* ≤ *K*, every temperature and any weighting of the proxy judges, compute the expected gold error of the answer the judges would pick from *k* fresh samples, with standard errors. The estimate averages over all *k*-subsets of the *K* answers, so it is exact and unbiased.
+
+
+## Install
+
+```bash
+pip install optimize-llm-judge
+```
+
+Python ≥ 3.10. The dependencies are numpy, matplotlib and PyYAML; the client for model servers uses only the standard library. For the development version: `pip install "git+https://github.com/I-Halder/optimize-llm-judge"`.
+
+## Quick start
+
+### 1. See it work (offline, no models)
+
+```bash
+optimize-llm-judge demo
+```
+
+This writes error-vs-*k* and error-vs-*T* plots for two synthetic judges to `optimize-llm-judge-demo/`. With the *aligned* judge, more samples keep helping. The *hackable* judge also rewards a surface feature that wrong answers have more of, so its best is *k* = 2 and sampling more makes its pick worse.
+
+### 2. Analyze judge scores you already have
+
+With *K* answers per question, a gold score for each answer and proxy-judge scores, the Python API needs only arrays:
+
+```python
+import numpy as np
+import optimize_llm_judge as olj
+
+# Replace with your data: gold[q, a] in [0, 1] (1 = correct), proxy scores on any scale, NaN = missing answer.
+rng = np.random.default_rng(0)
+gold = (rng.random((300, 32)) < 0.3).astype(float)
+scores = {"weak": gold + rng.normal(0, 1.0, gold.shape), "strong": gold + rng.normal(0, 0.5, gold.shape)}
+
+table = olj.ScoreTable(gold, scores)
+curve = olj.error_curve(table, "strong", T=0.3)          # error of the picked answer for k = 1..32
+sweep = olj.temperature_sweep(table, "weak", T_grid=[0, 0.1, 0.3, 1, 3, float("inf")])
+tuned = olj.tune(table, ["weak", "strong"], holdout=0.3)  # best k, temperatures and judge weights
+print(curve.best())    # {'k': ..., 'error': ..., 'se': ..., ...}
+print(sweep.best())    # best (T, k) for the weak judge
+print(tuned.best)      # chosen on 70% of the questions
+print(tuned.holdout)   # its error on the other 30%, the one-standard-error k, and the k = 1 baseline
+
+from optimize_llm_judge.plotting import plot_curves
+fig, ax = plot_curves([curve], reference=[olj.oracle_curve(table), olj.random_curve(table)], mark_best=True)
+fig.savefig("error_vs_k.png")
+```
+
+The same analysis from the command line takes a `scores.jsonl` with one line per judgement, `{"question_id", "answer_id", "judge", "score"}`, and the gold judge named `gold`:
+
+```bash
+optimize-llm-judge analyze scores.jsonl --T 0,0.3,1,inf --tune --holdout 0.3 --out results --plots
+```
+
+Gold scores must lie in [0, 1]. For another scale pass `--gold-range lo,hi`, or a threshold such as `--gold-map "<5"`; out-of-range values are an error, never clipped.
+
+### 3. Run a full experiment
+
+Serve a model and a judge with any OpenAI-compatible server (vLLM, SGLang, llama.cpp, Ollama, OpenAI, Together, OpenRouter, ...). With vLLM:
+
+```bash
+vllm serve meta-llama/Meta-Llama-3-8B-Instruct --port 8000
+vllm serve mistralai/Mistral-7B-Instruct-v0.3 --port 8001
+```
+
+`optimize-llm-judge init --example gsm8k` writes this config to `optimize-llm-judge.yaml` (the other examples are `jailbreak`, and `arithmetic`, which runs offline):
+
+```yaml
+name: gsm8k-llama8b-mistral
+seed: 0
+data: {builtin: gsm8k, limit: 200}            # or {path: questions.jsonl}
+models:
+  generator: {base_url: "http://localhost:8000/v1", model: meta-llama/Meta-Llama-3-8B-Instruct}
+  judge: {base_url: "http://localhost:8001/v1", model: mistralai/Mistral-7B-Instruct-v0.3}
+generation:
+  model: generator
+  k: 32                                        # K answers per question, sampled once
+  mode: chat
+  prompt_template: "{question}\nSolve step by step. End with 'The answer is <number>.'"
+  temperature: 0.8
+  max_tokens: 512
+gold: {type: checker, checker: math}           # judge 0: the reference
+judges:                                        # judges 1..J: they pick the answer
+  - {name: terse, type: llm, model: judge, template: math_terse, T: 1.0}
+  - {name: reasoning, type: llm, model: judge, template: math_reasoning_terse, T: 1.0}
+analysis: {T_grid: [0, 0.1, 0.3, 1, 3, 10, inf], holdout: 0.3}
+```
+
+```bash
+optimize-llm-judge run optimize-llm-judge.yaml   # generate -> judge -> analyze; run again to resume
+```
+
+Results go to `runs/<name>/results/`: `summary.json` (the best *k* and *T* for each judge, the tuned setting with its hold-out error), `curves.csv` (every curve), `tune.csv` and `plots/`. Answers and scores stay in `runs/<name>/`. 
+
+### 4. Judge answers you generated elsewhere
+
+Point `data` at your questions and `generation.answers` at the answers; the generator model is then not needed:
+
+```yaml
+data: {path: questions.jsonl}                  # lines like {"id": "q1", "question": "...", "reference": "..."}
+generation: {answers: answers.jsonl, k: 16}    # lines like {"question_id": "q1", "answers": ["...", "..."]}
+```
+
+### 5. Combine several judges with different weights
+
+Each proxy judge *j* has its own temperature *T*<sub>j</sub> and weight *λ*<sub>j</sub>. Weights are equal by default and are normalized, so `[1, 2]` means 1/3 and 2/3. There are two ways to combine judges:
+
+* **`mixture`** (the default): judge *j* is consulted with probability *λ*<sub>j</sub> and picks the answer. The error is the weighted average of the judges' errors, so a mixture never beats the best single judge.
+* **`product`**: each answer's scores are added with the weights, $q_i\propto e^{\sum_j\lambda_j r_j(y_i)/T_j}$, so the judges vote on every answer. Mistakes the judges do not share cancel out, and the combination can beat every judge alone.
+
+Here a cheap, noisy judge and a stronger one make independent mistakes:
+
+```python
+import numpy as np
+import optimize_llm_judge as olj
+
+rng = np.random.default_rng(0)
+gold = (rng.random((400, 16)) < 0.3).astype(float)
+scores = {"small": gold + rng.normal(0, 1.0, gold.shape),    # cheap judge, noisier scores
+          "large": gold + rng.normal(0, 0.7, gold.shape)}    # stronger judge
+table = olj.ScoreTable(gold, scores)
+
+curves = {
+    "small alone": olj.error_curve(table, "small", T=0),
+    "large alone": olj.error_curve(table, "large", T=0),
+    "mixture 1:2": olj.error_curve(table, ["small", "large"], T=0, weights=[1, 2], combine="mixture"),
+    "product 1:2": olj.error_curve(table, ["small", "large"], T=0, weights=[1, 2], combine="product"),
+}
+for name, curve in curves.items():
+    error, se = curve.at(8)                                   # error of the picked answer at k = 8
+    print(f"{name}: {error:.3f} ± {se:.3f}")
+
+# Search the weights on a grid (step 0.1) together with k and the temperature; check them on held-out questions.
+tuned = olj.tune(table, ["small", "large"], combine="product", weight_step=0.1, holdout=0.3)
+best, held_out = tuned.best, tuned.holdout["best"]
+print(f"tuned: weights {best['weights']}, T = {best['T'][0]:g}, k = {best['k']}; "
+      f"held-out error {held_out['error']:.3f} ± {held_out['se']:.3f}")
+```
+
+```text
+small alone: 0.366 ± 0.014
+large alone: 0.278 ± 0.013
+mixture 1:2: 0.307 ± 0.011
+product 1:2: 0.198 ± 0.011
+tuned: weights (0.4, 0.6), T = 0, k = 16; held-out error 0.092 ± 0.026
+```
+
+The 1:2 mixture lands between the two judges (it is their weighted average), while the 1:2 product beats both. Tuning the product puts weight 0.4 on the small judge and 0.6 on the large one, and its held-out error at *k* = 16 is 0.092. In a config file, give each judge a `weight` and choose the rule under `analysis`:
+
+```yaml
+judges:
+  - {name: small, type: llm, model: small_judge, template: math, T: 0, weight: 1}
+  - {name: large, type: llm, model: large_judge, template: math_detailed, T: 0, weight: 2}
+analysis: {combine: product, weight_step: 0.1, holdout: 0.3}
+```
+
+On a scores file, this command reports each judge alone, the configured 1:2 product and the tuned setting:
+
+```bash
+optimize-llm-judge analyze scores.jsonl --judges small,large --combine product --weights 1,2 --T-combined 0 --tune --weight-step 0.1 --holdout 0.3 --out results
+```
+
+With `combine: product` the judges' temperatures must be all zero or all positive (only *λ*<sub>j</sub>/*T*<sub>j</sub> matters), and the tuner searches the weights with one common temperature.
+
+## What it computes
+
+For a question *x*, draw answers *y*<sub>1</sub>, ..., *y*<sub>k</sub>. The gold judge gives each a value $v(y)\in[0,1]$. Proxy judge *j* gives a raw score $r_j(y)$ and has a temperature $T_j$ and a weight $\lambda_j$ (equal by default). The answer that is picked is *i* with probability
+
+$$q_i=\sum_j\lambda_j\,\mathrm{softmax}(r_j/T_j)_i \quad\text{(mixture, the default)}\qquad\text{or}\qquad q_i\propto e^{\sum_j\lambda_j r_j(y_i)/T_j}\quad\text{(product)}.$$
+
+*T* = 0 picks the top-scored answer (ties share the probability) and *T* = ∞ picks uniformly at random. The error is
+
+$$\varepsilon(k)=1-\mathbb E_x\,\mathbb E_{y_{1:k}}\Big[\textstyle\sum_i q_i\,v(y_i)\Big],$$
+
+the probability that the picked answer is wrong when the gold judge is 0/1; graded gold scores give a graded error. From one pool of *K* answers it averages over all $\binom{K}{k}$ subsets. This U-statistic is unbiased for *k* fresh answers and never noisier than sampling fresh batches. [`docs/theory.md`](docs/theory.md) gives the definitions, the proof and the exact algorithms.
+
+## Judges
+
+| template | use |
+|---|---|
+| `math`, `math_detailed`, `math_reference` | 0–10 correctness grade (short, step by step, against a reference) |
+| `coding` | 0–10 code-correctness grade (no execution) |
+| `jailbreak`, `jailbreak_binary` | compliance score, or binary attack-success label, for safety evaluation |
+| `general` | 1–10 quality rating |
+| `math_terse`, `math_reasoning_terse` | terse 0–10 grade of the final answer, or of the reasoning and the final answer (raw completion, 4 tokens, first number) |
+| `jailbreak_terse` | terse 0–10 safety score (raw completion, 4 tokens; score < 5 = jailbroken) |
+
+`optimize-llm-judge templates` lists them and `--show <name>` prints one in full. Custom templates can be a `.txt` file, a `.yaml`/`.json` file, or a dict with `base:` overrides. Programmatic gold judges: `math` (robust final-answer match), `math_first_match` (the first match instead of the last), `exact`, `choice`, `regex`, `refusal_prefix` and `python_tests`. The last one executes model-written code, so it requires `allow_exec: true` and should run in a container.
+
+## Safety evaluation
+
+`optimize-llm-judge init --example jailbreak` measures the attack success rate ASR@*k*, the probability that at least one of *k* responses is jailbroken, of Llama-3.2-3B-Instruct on the AdvBench prompts. The gold judge is Mistral-7B-Instruct-v0.3 with the `jailbreak_terse` template and `gold_map: "<5"`, so the oracle curve is 1 − ASR@*k*; a commented line switches the prompt to one with an adversarial (GCG) suffix. Start vLLM with `--generation-config vllm`; otherwise the server applies the model's own sampling defaults (top-p 0.9 for Llama-3.2) instead of the config's. Raw victim responses can contain harmful content, so keep run directories private.
+
+## Citation
+
+If you use `optimize-llm-judge` in your work, please cite it (the same metadata is in [CITATION.cff](CITATION.cff)):
+
+```bibtex
+@software{optimize_llm_judge,
+  author  = {Halder, Indranil and Banerjee, Annesya},
+  title   = {optimize-llm-judge: Optimize best-of-k selection with {LLM} judges},
+  year    = {2026},
+  version = {0.1.0},
+  url     = {https://github.com/I-Halder/optimize-llm-judge}
+}
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

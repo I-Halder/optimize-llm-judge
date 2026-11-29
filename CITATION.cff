@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "optimize-llm-judge"
+abstract: "Optimize best-of-k selection with LLM judges: exact error vs number of samples, selection temperature and judge weights, from one pool of samples."
+type: software
+version: 0.1.0
+date-released: "2026-11-29"
+license: MIT
+repository-code: "https://github.com/I-Halder/optimize-llm-judge"
+keywords:
+  - llm-as-a-judge
+  - best-of-k
+  - inference-time scaling
+  - evaluation
+authors:
+  - family-names: Halder
+    given-names: Indranil
+  - family-names: Banerjee
+    given-names: Annesya

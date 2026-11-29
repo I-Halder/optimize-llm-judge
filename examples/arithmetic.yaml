@@ -1,0 +1,25 @@
+# Offline example: a simulated model answers addition problems and grades them.
+name: arithmetic-demo
+seed: 0
+data:
+  builtin: arithmetic
+  limit: 40
+models:
+  sim:
+    type: simulated
+generation:
+  model: sim
+  k: 16
+  prompt_template: "{question}"
+  temperature: 1.0
+gold:
+  type: checker
+  checker: math
+judges:
+  - name: grader
+    type: llm
+    model: sim
+    template: math
+    T: 1.0
+analysis:
+  T_grid: [0, 0.3, 1, 3, inf]

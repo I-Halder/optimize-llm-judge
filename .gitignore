@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
+runs/
+optimize-llm-judge-demo/
+*.part
+.DS_Store
+
+# local dry run of scripts/validation
+dryrun/

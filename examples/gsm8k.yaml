@@ -1,0 +1,39 @@
+# Best-of-k with two terse LLM judges on GSM8K, served by two local vLLM servers:
+#   vllm serve meta-llama/Meta-Llama-3-8B-Instruct --port 8000
+#   vllm serve mistralai/Mistral-7B-Instruct-v0.3 --port 8001
+name: gsm8k-llama8b-mistral
+seed: 0
+data:
+  builtin: gsm8k
+  limit: 200
+models:
+  generator:
+    base_url: http://localhost:8000/v1
+    model: meta-llama/Meta-Llama-3-8B-Instruct
+  judge:
+    base_url: http://localhost:8001/v1
+    model: mistralai/Mistral-7B-Instruct-v0.3
+generation:
+  model: generator
+  k: 32
+  mode: chat
+  prompt_template: "{question}\nSolve step by step. End with 'The answer is <number>.'"
+  temperature: 0.8
+  max_tokens: 512
+gold:
+  type: checker
+  checker: math
+judges:
+  - name: terse
+    type: llm
+    model: judge
+    template: math_terse
+    T: 1.0
+  - name: reasoning
+    type: llm
+    model: judge
+    template: math_reasoning_terse
+    T: 1.0
+analysis:
+  T_grid: [0, 0.1, 0.3, 1, 3, 10, inf]
+  holdout: 0.3

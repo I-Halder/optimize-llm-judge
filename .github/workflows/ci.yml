@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check --output-format=github src tests scripts
+      - name: Test (includes the README's code, commands and configs)
+        run: pytest -q
+      - name: README commands
+        run: |
+          optimize-llm-judge --version
+          optimize-llm-judge demo --out /tmp/demo
+          optimize-llm-judge templates
+          optimize-llm-judge init --example arithmetic -o /tmp/arith.yaml
+          optimize-llm-judge run /tmp/arith.yaml --output-dir /tmp/arith-run --quiet
+          optimize-llm-judge analyze /tmp/arith-run/scores.jsonl --T 0,0.3,1,inf --tune --holdout 0.3 --out /tmp/arith-scores --plots
+          optimize-llm-judge analyze /tmp/arith-run --out /tmp/arith-again
+          test -f /tmp/arith-scores/summary.json && test -d /tmp/arith-scores/plots
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build and check the distributions
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          twine check --strict dist/*
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd /tmp && /tmp/venv/bin/optimize-llm-judge --version && /tmp/venv/bin/optimize-llm-judge demo --out /tmp/wheel-demo
