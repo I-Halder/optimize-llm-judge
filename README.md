@@ -2,6 +2,7 @@
 
 **How many answers should you sample, and how should an LLM judge pick among them?**
 
+[![PyPI](https://img.shields.io/pypi/v/optimize-llm-judge.svg)](https://pypi.org/project/optimize-llm-judge/)
 [![CI](https://github.com/I-Halder/optimize-llm-judge/actions/workflows/ci.yml/badge.svg)](https://github.com/I-Halder/optimize-llm-judge/actions/workflows/ci.yml)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
