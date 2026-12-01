@@ -6,6 +6,10 @@
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+![Error of the picked answer against the number of samples k: the aligned judge keeps improving, the hackable judge is best at k = 2 and gets worse after that](docs/figures/error_vs_k.png)
+
+*Error of the answer a judge picks from k samples, on the data of the offline demo (400 questions, 32 answers each; bands are 95% intervals). The aligned judge keeps improving as k grows. The hackable judge also rewards a surface feature that wrong answers have more of: it does best at k = 2, and beyond that more samples make its pick worse. `optimize-llm-judge` measures these curves for your own models and judges.*
+
 Best-of-k is the simplest way to spend more compute at inference time: sample *k* answers and let a judge pick one. With a perfect judge, more samples always help. With a real LLM judge they help only up to a point, after which the judge's mistakes dominate and the picked answer gets *worse*. How sharply the pick follows the judge's scores, set by a selection temperature *T*, matters as much as *k*.
 
 `optimize-llm-judge` measures this trade-off on your task, with your models and your judges, and finds the best *k*, *T* and judge weights:
