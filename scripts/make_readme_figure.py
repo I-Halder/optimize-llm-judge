@@ -59,7 +59,6 @@ def make_figure(png: Path, seed: int = 0):
     ax.set_xticks(range(int(np.floor(x[-1])) + 1))
     ax.set_xlim(-0.12, x[-1] + 0.1)
     ax.set_ylim(0.0, 0.8)
-    ax.set_title("More samples help a good judge but hurt one that can be fooled")
     png.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(png)
     return fig, curves, random_pick
