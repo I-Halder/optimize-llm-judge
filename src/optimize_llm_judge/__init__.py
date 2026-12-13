@@ -24,8 +24,10 @@ from .backends import BackendError, CallableBackend, OpenAICompatible, make_back
 from .checkers import get_checker
 from .data import Question, ScoreTable, load_answers, load_questions, read_jsonl, text_sha, write_jsonl
 from .estimators import pass_at_k, subset_expectation
+from .gate import GateCurve, GateTuneResult, gate_curve, tune_gate
 from .generate import GenerationSettings, generate_answers
 from .judges import CheckerJudge, GoldMap, JudgeResult, LLMJudge
+from .logs import read_logs
 from .pipeline import Run, analyze_table
 from .selection import expected_gold
 from .templates import BUILTIN_TEMPLATES, Template, get_template, parse_score
@@ -43,6 +45,11 @@ __all__ = [
     "tune",
     "paired_difference",
     "prepare",
+    "GateCurve",
+    "GateTuneResult",
+    "gate_curve",
+    "tune_gate",
+    "read_logs",
     "BackendError",
     "CallableBackend",
     "OpenAICompatible",

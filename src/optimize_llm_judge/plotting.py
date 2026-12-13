@@ -11,7 +11,7 @@ import numpy as np
 from .analysis import Curve, Sweep, error_curve
 from .data import ScoreTable
 
-__all__ = ["plot_curves", "plot_sweep", "plot_heatmap", "plot_weights"]
+__all__ = ["plot_curves", "plot_sweep", "plot_heatmap", "plot_weights", "plot_gate"]
 
 YLABEL = r"error $\varepsilon = 1 + \delta$"
 
@@ -169,6 +169,39 @@ def plot_weights(
     ax.set_xlabel(f"weight of {judges[0]}  (1 - weight of {judges[1]})")
     ax.set_ylabel(YLABEL)
     ax.set_title(f"{combine} of {judges[0]} and {judges[1]}")
+    ax.legend(frameon=False, fontsize=8)
+    _clean(ax)
+    return fig, ax
+
+
+def plot_gate(result, ax=None, *, title: str | None = None):
+    """Error against cost for every gate setting that :func:`tune_gate` evaluated.
+
+    The cost is the share of tasks escalated (``fallback="escalate"``) or the
+    expected number of attempts (``fallback="best"``). Points are coloured by
+    the attempt budget ``k``; the line is the frontier of settings that no
+    other setting beats on both axes, and the star is the chosen setting.
+    """
+    esc = result.settings["fallback"] == "escalate"
+    x = "no_pass" if esc else "attempts"
+    full = max(r["n_questions"] for r in result.table)
+    rows = [r for r in result.table if r["n_questions"] == full and np.isfinite(r["error"])]
+    fig, ax = _axes(ax)
+    pts = ax.scatter([r[x] for r in rows], [r["error"] for r in rows], c=[r["k"] for r in rows], s=9, cmap="viridis",
+                     alpha=0.55, lw=0)
+    front = result.frontier()
+    ax.plot([r[x] for r in front], [r["error"] for r in front], color="0.25", lw=1.3, label="frontier")
+    limit = result.settings["max_escalation"] if esc else result.settings["max_attempts"]
+    if limit is not None:
+        ax.axvline(limit, color="0.5", ls="--", lw=1.0, label="limit")
+    b = result.best
+    thr = ("inf" if b["threshold"] > 0 else "-inf") if math.isinf(b["threshold"]) else f"{b['threshold']:.3g}"
+    ax.scatter([b[x]], [b["error"]], marker="*", s=160, color="C3", zorder=3, label=f"chosen: threshold {thr}, k={b['k']}")
+    fig.colorbar(pts, ax=ax).set_label("attempt budget k")
+    ax.set_xlabel("share of tasks escalated" if esc else "expected attempts per task")
+    ax.set_ylabel("wrong answers shipped" if esc else "error of the returned answer")
+    if title:
+        ax.set_title(title)
     ax.legend(frameon=False, fontsize=8)
     _clean(ax)
     return fig, ax

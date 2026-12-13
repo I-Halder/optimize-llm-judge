@@ -391,7 +391,10 @@ class PythonTestChecker(Checker):
                 finally:
                     _kill_group(proc)  # also reaps children left behind
             result_path = os.path.join(tmp, "result.txt")
-            result = open(result_path, encoding="utf-8").read() if os.path.exists(result_path) else ""
+            result = ""
+            if os.path.exists(result_path):
+                with open(result_path, encoding="utf-8") as fh:
+                    result = fh.read()
         if result == "NO_ENTRY_POINT":
             raise ValueError("the reference defines check(candidate) but the question has no meta['entry_point']")
         return 1.0 if code == 0 and result == sentinel else 0.0

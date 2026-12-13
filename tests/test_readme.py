@@ -63,6 +63,8 @@ class ReadmePython(unittest.TestCase):
         codes = blocks("python")
         self.assertGreaterEqual(len(codes), 2)
         for code in codes:
+            if "import dspy" in code:  # needs a language model; tests/test_integrations.py checks it
+                continue
             with self.subTest(block=code.splitlines()[0]):
                 run_block(code)
 
@@ -72,7 +74,7 @@ class ReadmePython(unittest.TestCase):
 
     def test_several_judges_example_prints_what_the_readme_shows_and_its_claims_hold(self):
         ns, out = run_block(next(c for c in blocks("python") if 'combine="product"' in c))
-        (shown,) = blocks("text")
+        shown = next(b for b in blocks("text") if b.startswith("small alone"))
         self.assertEqual(out, shown)
         curves, tuned = ns["curves"], ns["tuned"]
         mean = {name: c.mean for name, c in curves.items()}
@@ -83,6 +85,23 @@ class ReadmePython(unittest.TestCase):
         at8 = {name: c.at(8)[0] for name, c in curves.items()}
         self.assertLess(at8["product 1:2"], min(at8["small alone"], at8["large alone"]))
         self.assertTrue(all(0 < w < 1 for w in tuned.best["weights"]))
+
+
+    def test_gate_example_prints_what_the_readme_shows_and_its_claims_hold(self):
+        ns, out = run_block(next(c for c in blocks("python") if "tune_gate(" in c))
+        shown = next(b for b in blocks("text") if b.startswith("aligned "))
+        self.assertEqual(out, shown)
+        table, tuned = ns["table"], ns["tuned"]
+        import optimize_llm_judge as olj
+
+        aligned = olj.gate_curve(table, "aligned", 7, [1, 4, 16])
+        hackable = olj.gate_curve(table, "hackable", 7, [1, 4, 16])
+        for g in (aligned, hackable):  # retries cut escalations
+            self.assertTrue((g.no_pass[1:] < g.no_pass[:-1]).all())
+        self.assertTrue((aligned.accepted_error < 0.1).all())  # the aligned judge's passes can be trusted
+        self.assertTrue((hackable.accepted_error > 0.5).all())  # most of the hackable judge's passes are wrong
+        self.assertLessEqual(tuned.best["no_pass"], 0.10)
+        self.assertLess(tuned.holdout["best"]["error"], tuned.holdout["one_attempt"]["error"])
 
 
 class ReadmeSeveralJudgesCommand(unittest.TestCase):
@@ -109,6 +128,37 @@ class ReadmeSeveralJudgesCommand(unittest.TestCase):
                 configured = json.loads(Path("results/summary.json").read_text())["configured"]
                 self.assertEqual(configured["combine"], "product")
                 self.assertEqual(configured["weights"], {"small": 1.0, "large": 2.0})
+            finally:
+                os.chdir(cwd)
+
+
+class ReadmeGateCommands(unittest.TestCase):
+    def test_import_and_gate_commands_run_on_an_attempts_file(self):
+        import csv
+
+        from optimize_llm_judge.cli import main
+        from optimize_llm_judge.simulate import synthetic_table
+
+        lines = [ln for ln in re.findall(r"^optimize-llm-judge (.+)$", "\n".join(blocks("bash")), flags=re.M)
+                 if ln.startswith(("import ", "gate "))]
+        self.assertEqual([ln.split()[0] for ln in lines], ["import", "gate"])
+        table = synthetic_table(80, 8, seed=4)
+        with tempfile.TemporaryDirectory() as d:
+            cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                with open("attempts.csv", "w", newline="") as f:
+                    w = csv.writer(f)
+                    w.writerow(["task_id", "judge_score", "human_label"])
+                    for q in range(table.Q):
+                        for a in range(table.K):
+                            w.writerow([table.question_ids[q], f"{table.scores['aligned'][q, a]:.4f}", int(table.gold[q, a])])
+                for line in lines:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(main(line.split()), 0, line)
+                summary = json.loads(Path("gate/gate_summary.json").read_text())
+                self.assertLessEqual(summary["best"]["no_pass"], 0.1)
+                self.assertTrue(Path("gate/gate_tradeoff.png").exists())
             finally:
                 os.chdir(cwd)
 

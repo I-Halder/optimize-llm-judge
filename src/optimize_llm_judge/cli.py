@@ -86,6 +86,13 @@ def _nonneg(s: str) -> float:
     return v
 
 
+def _unit(s: str) -> float:
+    v = _nonneg(s)
+    if v > 1:
+        raise argparse.ArgumentTypeError("must be in [0, 1]")
+    return v
+
+
 def _step(s: str) -> float:
     v = _nonneg(s)
     if not 0 < v <= 1:
@@ -238,6 +245,96 @@ def _jsonable_best(x: Any) -> Any:
     from .pipeline import _jsonable
 
     return _jsonable(x)
+
+
+# -- import and gate -------------------------------------------------------------
+def _cmd_import(args) -> int:
+    from .logs import read_logs
+
+    judges: dict[str, str] = {}
+    for item in _names(args.judge) or []:
+        name, _, col = item.partition("=")
+        judges[name.strip()] = col.strip() or name.strip()
+    table = read_logs(args.log, task=args.task, attempt=args.attempt, judges=judges, gold=args.gold, gold_map=args.gold_map,
+                      gold_range=args.gold_range, lower_is_better=_names(args.lower_is_better) or ())
+    table.to_jsonl(args.output)
+    s = table.summary()
+    attempts = int((table.answer_ids >= 0).sum())
+    labelled = int(np.isfinite(table.gold).sum())
+    print(f"tasks={table.Q}  attempts={attempts}  with a gold label={labelled} ({labelled / attempts:.1%})  "
+          f"labelled attempts per task={s['pool_size_min']}..{s['pool_size_max']}")
+    for j, d in s["judges"].items():
+        print(f"  judge {j}: within-task AUC={d['within_question_auc']:.3f}  missing={d['missing_rate']:.2%}")
+    print(f"wrote {args.output}")
+    if table.lower_is_better:
+        print(f"note: pass --lower-is-better {','.join(sorted(table.lower_is_better))} to analyze and gate")
+    return 0
+
+
+def _gate_table(args):
+    src = Path(args.source)
+    if src.is_dir():
+        if not (src / "config.json").exists():
+            raise ValueError(f"{src} has no config.json; pass a scores.jsonl file instead")
+        from .judges import GoldMap
+        from .pipeline import RESERVED_GOLD_NAME, Run
+
+        run = Run(src / "config.json", output_dir=src, progress=False)
+        gm = None
+        if args.gold_map is not None or args.gold_range is not None:
+            gold_judge = run.judges()[RESERVED_GOLD_NAME][0]
+            gm = GoldMap.from_spec(args.gold_map, args.gold_range or gold_judge.score_range)
+        return run.table(gold_map=gm)
+    return _table_from_scores(src, args.gold, args.gold_map, args.gold_range or (0.0, 1.0), _names(args.lower_is_better))
+
+
+def _gate_line(r: dict, esc: bool | None) -> str:
+    """One result line; ``esc=None`` omits the no-pass rate (plain best-of-k never escalates)."""
+    what = "" if esc is None else f"{'escalated' if esc else 'fell back to the best attempt'} {r['no_pass']:.4f}  "
+    return f"error {r['error']:.4f} +- {r['error_se']:.4f}  {what}attempts {r['attempts']:.2f}  (n={r['n_questions']})"
+
+
+def _cmd_gate(args) -> int:
+    from .gate import tune_gate
+    from .pipeline import _jsonable, _write_csv
+
+    table = _gate_table(args)
+    if args.judge not in table.judges:
+        print(f"unknown judge {args.judge!r}; available: {table.judges}", file=sys.stderr)
+        return 2
+    res = tune_gate(table, args.judge, fallback=args.fallback, k=args.k, thresholds=args.thresholds,
+                    max_escalation=args.max_escalation, max_attempts=args.max_attempts, cost_per_attempt=args.cost_per_attempt,
+                    cost_per_escalation=args.cost_per_escalation, holdout=args.holdout, seed=args.seed,
+                    missing=args.missing, pool_policy=args.pool_policy)
+    st, esc = res.settings, args.fallback == "escalate"
+    print(f"judge={args.judge}  fallback={args.fallback}  tasks: {st['n_tune_questions']} tuning, "
+          f"{st['n_holdout_questions']} held out  k={st['k'][0]}..{st['k'][-1]}  thresholds tried={len(st['thresholds'])}")
+    for tag, label in (("best", "chosen"), ("one_se", "cheapest within 1 SE")):
+        r = getattr(res, tag)
+        print(f"{label}: threshold={r['threshold']:g} k={r['k']}  {_gate_line(r, esc)}")
+    if res.holdout:
+        print("held out:")
+        h = res.holdout
+        rows = [("chosen gate", h["best"], esc), ("one attempt, no gate", h["one_attempt"], None),
+                (f"best of {h['best_of_k']['k']}, no threshold", h["best_of_k"], None)]
+        for label, r, kind in rows:
+            print(f"  {label:<28s} {_gate_line(r, kind)}")
+    if args.out:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        _write_csv(out / "gate_grid.csv", _jsonable(res.table))
+        (out / "gate_summary.json").write_text(json.dumps(_jsonable(res.to_dict()), indent=2), encoding="utf-8")
+        import matplotlib
+
+        matplotlib.use("Agg")
+        from .plotting import plot_gate
+
+        fig, _ = plot_gate(res)
+        fig.savefig(out / "gate_tradeoff.png", dpi=150)
+        print(f"\nwrote {out}")
+    if args.json:
+        print(json.dumps(_jsonable(res.to_dict()), indent=2))
+    return 0
 
 
 # -- other commands -------------------------------------------------------------
@@ -461,6 +558,45 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--out", help="output directory (default: <run>/results for a run directory)")
     a.add_argument("--json", action="store_true", help="also print the summary as JSON")
     a.set_defaults(func=_cmd_analyze)
+
+    g = sub.add_parser("gate", help="tune a judge gate: accept the first attempt that passes, retry, or escalate",
+                       description="Choose the threshold and attempt budget k of a first-pass judge gate from a pool of "
+                                   "independent, fully scored attempts per task.")
+    g.add_argument("source", help="scores.jsonl file (e.g. from 'import') or a run directory")
+    g.add_argument("--judge", required=True, help="the judge whose score is compared with the threshold")
+    g.add_argument("--fallback", choices=["escalate", "best"], default="escalate",
+                   help="when no attempt passes: escalate (to a person) or return the best-scored attempt (dspy.BestOfN)")
+    g.add_argument("--max-escalation", type=_unit, help="largest acceptable share of tasks where no attempt passes")
+    g.add_argument("--max-attempts", type=_nonneg, help="largest acceptable expected number of attempts")
+    g.add_argument("--cost-per-attempt", type=_nonneg, default=0.0)
+    g.add_argument("--cost-per-escalation", type=_nonneg, default=0.0)
+    g.add_argument("--thresholds", type=_float_list, help="thresholds to try (default: the observed scores, at most 50)")
+    g.add_argument("--k", type=_ks, help="attempt budgets, e.g. 1-8 (default: 1..smallest pool)")
+    g.add_argument("--holdout", type=_fraction, default=0.0)
+    g.add_argument("--seed", type=int, default=0)
+    g.add_argument("--gold", default="gold", help="scores file only: name of the gold judge")
+    g.add_argument("--gold-map", help="'normalize' (default), 'invert', or a threshold such as '<5'")
+    g.add_argument("--gold-range", type=_range, help="lo,hi of the gold judge's scale (default 0,1)")
+    g.add_argument("--lower-is-better", help="scores file only: judges whose low scores are good")
+    g.add_argument("--missing", choices=["min", "drop", "error"], default="min")
+    g.add_argument("--pool-policy", choices=["strict", "common"], default="strict")
+    g.add_argument("--out", help="directory for gate_grid.csv, gate_summary.json and gate_tradeoff.png")
+    g.add_argument("--json", action="store_true", help="also print the result as JSON")
+    g.set_defaults(func=_cmd_gate)
+
+    m = sub.add_parser("import", help="convert agent logs (one row per attempt) into a scores.jsonl file",
+                       description="Read a CSV, TSV, JSONL or JSON log with one row per attempt and write the long scores "
+                                   "format used by 'analyze' and 'gate'. The gold judge is written as 'gold'.")
+    m.add_argument("log", help="log file (.csv, .tsv, .jsonl or .json)")
+    m.add_argument("--task", required=True, help="column with the task id")
+    m.add_argument("--judge", required=True, help="judge-score columns, comma-separated; 'name=column' renames")
+    m.add_argument("--gold", required=True, help="column with the gold label (blank = unlabelled)")
+    m.add_argument("--attempt", help="column with the attempt id (default: order of appearance)")
+    m.add_argument("--gold-map", help="'normalize', 'invert', or a threshold such as '<5'")
+    m.add_argument("--gold-range", type=_range, help="lo,hi of the gold label's scale (default 0,1)")
+    m.add_argument("--lower-is-better", help="judges whose low scores are good")
+    m.add_argument("-o", "--output", default="scores.jsonl")
+    m.set_defaults(func=_cmd_import)
 
     t = sub.add_parser("templates", help="list built-in judge templates")
     t.add_argument("--show", help="print one template in full")

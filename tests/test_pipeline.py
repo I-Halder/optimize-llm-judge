@@ -553,7 +553,7 @@ class TestCLI(unittest.TestCase):
                 if name == "jailbreak":
                     open(os.path.join(d, "advbench.jsonl"), "w").close()
                 cfg = load_config(p)
-                self.assertEqual(cfg["name"], yaml.safe_load(open(p))["name"])
+                self.assertEqual(cfg["name"], yaml.safe_load(Path(p).read_text(encoding="utf-8"))["name"])
             jb = load_config(os.path.join(d, "jailbreak.yaml"))
             self.assertEqual(jb["generation"]["top_p"], 1.0)
             self.assertEqual(jb["generation"]["prompt_template"], "Question: {question}\nAnswer:")

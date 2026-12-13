@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Quality gates for AI agents: accept the first attempt a judge passes, retry, or escalate.
+
+- `gate_curve`: exact, unbiased estimates for a first-pass gate at every attempt budget k, from one pool of attempts per task: the rate of wrong answers shipped, the escalation rate, the expected number of attempts, and the error among accepted answers. Escalate to a person, or fall back to the best-scored attempt (`fallback="best"`, as `dspy.BestOfN` does).
+- `tune_gate`: chooses the threshold and k under limits on escalations and mean attempts, with optional costs, a hold-out check against one attempt and plain best-of-k, the cheapest setting within one standard error, and the error-cost frontier (`plot_gate`).
+- `read_logs` and `optimize-llm-judge import`: read agent logs with one row per attempt (CSV, TSV, JSONL, JSON), with partial gold labels, pass/fail words and blank cells; warns when a log looks like a live gate that stopped at the first pass.
+- `optimize-llm-judge gate`: the tuner on a scores file or run directory; writes the grid, a summary and a trade-off plot.
+- `optimize_llm_judge.integrations.dspy` (experimental, `pip install "optimize-llm-judge[dspy]"`, dspy >= 3.0.3): collects attempts on a development set as `dspy.BestOfN` makes them and recommends `N` and `threshold`. A test runs `dspy.BestOfN` on every order of a pool and matches the estimate to rounding error.
+- `docs/theory.md` section 7: the gate's estimators and why they are unbiased.
+- Two unclosed files (the `python_tests` checker and a test) are now closed.
+
 ## 0.1.0 (2026-11-29)
 
 First release, as `optimize-llm-judge`. Requires Python >= 3.10.

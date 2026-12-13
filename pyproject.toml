@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Indranil Halder" }, { name = "Annesya Banerjee" }]
-keywords = ["llm", "llm-as-a-judge", "best-of-k", "best-of-n", "inference-time-scaling", "test-time-compute", "reward-model", "evaluation", "jailbreak", "pass-at-k"]
+keywords = ["llm", "llm-as-a-judge", "best-of-k", "best-of-n", "inference-time-scaling", "test-time-compute", "reward-model", "evaluation", "jailbreak", "pass-at-k", "ai-agents", "quality-gate", "dspy"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
@@ -28,6 +28,7 @@ dependencies = ["numpy>=1.22", "matplotlib>=3.5", "pyyaml>=5.4"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.4"]
+dspy = ["dspy>=3.0.3"]
 
 [project.scripts]
 optimize-llm-judge = "optimize_llm_judge.cli:main"

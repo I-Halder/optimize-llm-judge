@@ -85,6 +85,61 @@ $F_k$ is a coefficient of a generating polynomial. A recursion over answers comp
 
 Picking the minimum of a noisy curve on the same questions biases the reported error downwards. `tune(..., holdout=f)` splits off a fraction $f$ of the questions, tunes on the rest, and re-evaluates the chosen configuration on the held-out questions. The *one-SE rule* (`one_se`) reports the smallest $k$ whose error lies within one standard error of the minimum, the cheapest configuration that the data cannot distinguish from the best.
 
+## 7. Quality gates: accept, retry or escalate
+
+A deployed agent often makes one attempt at a time and lets a judge decide whether to keep it. This section covers that rule.
+
+| symbol | meaning |
+|---|---|
+| $r(y)$ | score of the judge that runs the gate (a proxy judge) |
+| $\tau$ | threshold: an attempt *passes* if $r(y)\ge\tau$ |
+| $k$ | attempt budget |
+| $\pi(x)=\Pr[r(y)\ge\tau]$ | probability that one attempt passes |
+| $A$ | number of attempts used |
+| $n$ | attempts in the pool of question $x$ |
+| $p$ | attempts in the pool that pass |
+
+**The rule.** Draw attempts $y_1,y_2,\dots$ one at a time. Return the first attempt that passes. If none of the first $k$ passes, either escalate (return nothing, so a person handles the task: `fallback="escalate"`) or return the attempt with the highest score (`fallback="best"`, which is what `dspy.BestOfN` does).
+
+**Targets.** For $k$ fresh attempts,
+
+$$
+\Pr[\text{no pass}]=(1-\pi)^k,\qquad
+\mathbb E[A]=\sum_{j=0}^{k-1}(1-\pi)^j,\qquad
+\Pr[\text{accepted and wrong}]=\big(1-(1-\pi)^k\big)\,\mathbb E[1-v\mid\text{pass}].
+$$
+
+With `fallback="escalate"` the error is the last quantity: escalated tasks return no answer, so they do not count as wrong. With `fallback="best"` the error adds $(1-\pi)^k$ times the expected error of the best-scored of $k$ attempts drawn from the failing ones.
+
+**Estimators.** From the pool of question $x$:
+
+$$
+\widehat{\Pr}[\text{no pass}]=\frac{\binom{n-p}{k}}{\binom{n}{k}},\qquad
+\widehat{\mathbb E}[A]=\sum_{j=0}^{k-1}\frac{\binom{n-p}{j}}{\binom{n}{j}},\qquad
+\widehat{\Pr}[\text{accepted and wrong}]=\Big(1-\widehat{\Pr}[\text{no pass}]\Big)\frac1p\sum_{i\,\text{passes}}(1-v_i).
+$$
+
+The fallback term is $\widehat{\Pr}[\text{no pass}]\,(1-U_k)$, where $U_k$ is the $T=0$ estimator of section 5 applied to the $n-p$ failing attempts.
+
+**Claim.** Each estimator is unbiased for its target, for every $k\le n$.
+
+*Argument.* Put the pool in a uniformly random order. Its first $k$ attempts are then $k$ independent attempts in random order, so running the gate on them gives an outcome whose expectation is the target. The estimators are this outcome averaged over all orders (Rao–Blackwell, as in section 4):
+
+1. No attempt passes when the first $k$ positions hold only failing attempts. That has probability $\binom{n-p}{k}/\binom{n}{k}$.
+2. More than $j$ attempts are used when the first $j$ all fail. Summing these probabilities over $j=0,\dots,k-1$ gives $\mathbb E[A]$.
+3. When some attempt passes, the accepted one is the first passing attempt in a random order. By symmetry, each of the $p$ passing attempts is equally likely to be it.
+4. When none passes, the first $k$ positions are a uniformly random $k$-subset of the failing attempts, which is exactly what $U_k$ averages over. $\square$
+
+Three remarks.
+
+* $\Pr[\text{no pass}]$ and $\mathbb E[A]$ use only the judge, not the gold labels.
+* If the gate's judge is the gold judge itself with $\tau=1$, then $\widehat{\Pr}[\text{no pass}]=1-\text{pass@}k$ (Chen et al., 2021).
+* The pool must hold attempts that were all scored, including attempts after the first pass. Logs of a live gate stop at the first pass, so they cannot estimate other thresholds.
+
+**Ties and failures.** An attempt with exactly $r=\tau$ passes, as in `dspy.BestOfN`. `BestOfN` returns the first of several tied best attempts; over random orders, that is the uniform tie-breaking of the $T=0$ estimator. An attempt whose judgement failed never passes.
+
+**Tuning.** `tune_gate` evaluates every threshold on a grid (by default the observed scores, plus $\pm\infty$) and every $k$. It minimises the error plus optional costs per attempt and per escalation, subject to limits on the escalation rate and the mean number of attempts. The limits are checked on the tuning questions; `holdout` re-evaluates the choice on questions that tuning did not see.
+
 ## References
 
 * W. Hoeffding. A class of statistics with asymptotically normal distribution. *Ann. Math. Statist.* 19 (1948).

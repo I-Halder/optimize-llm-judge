@@ -19,6 +19,8 @@ Best-of-k is the simplest way to spend more compute at inference time: sample *k
 2. **Judge once.** Score every answer with a **gold judge** (a checker such as exact match or unit tests, or a strong model) and one or more **proxy judges** (LLM judges, with built-in prompts for math, code and jailbreak safety).
 3. **Get every curve.** For every *k* ≤ *K*, every temperature and any weighting of the proxy judges, compute the expected gold error of the answer the judges would pick from *k* fresh samples, with standard errors. The estimate averages over all *k*-subsets of the *K* answers, so it is exact and unbiased.
 
+The same pool of answers also tunes an agent's *quality gate*: accept the first attempt a judge passes, retry, or escalate to a person ([Quick start 6](#6-tune-an-agents-quality-gate-accept-retry-or-escalate)).
+
 
 ## Install
 
@@ -180,6 +182,77 @@ optimize-llm-judge analyze scores.jsonl --judges small,large --combine product -
 ```
 
 With `combine: product` the judges' temperatures must be all zero or all positive (only *λ*<sub>j</sub>/*T*<sub>j</sub> matters), and the tuner searches the weights with one common temperature.
+
+### 6. Tune an agent's quality gate: accept, retry or escalate
+
+Many agents check their own work. A judge scores each attempt, and the agent accepts the first attempt whose score reaches a threshold. Otherwise it tries again. After *k* failed attempts it escalates the task to a person. The threshold and *k* decide how often wrong answers ship, how often a person is called, and how many attempts you pay for. `gate_curve` measures one setting and `tune_gate` chooses the best one, from the same pool of scored attempts:
+
+```python
+import optimize_llm_judge as olj
+from optimize_llm_judge.simulate import synthetic_table
+
+table = synthetic_table(n_questions=400, n_answers=16, seed=0)   # 16 attempts per task, scored by two judges
+
+
+def show(values):
+    return " ".join(f"{v:.2f}" for v in values)
+
+
+for judge in ("aligned", "hackable"):
+    gate = olj.gate_curve(table, judge, threshold=7, k=[1, 4, 16])   # accept the first attempt scoring >= 7
+    print(f"{judge:<8s} k = 1, 4, 16: escalated {show(gate.no_pass)}; wrong among accepted {show(gate.accepted_error)}")
+
+# Choose the threshold and k: fewest wrong answers shipped while escalating at most 10% of tasks.
+tuned = olj.tune_gate(table, "aligned", max_escalation=0.10, holdout=0.3)
+best, held_out, single = tuned.best, tuned.holdout["best"], tuned.holdout["one_attempt"]
+print(f"tuned: threshold {best['threshold']:.2f}, k = {best['k']}")
+print(f"held out: wrong answers shipped {held_out['error']:.3f} (one attempt, no gate: {single['error']:.3f}), "
+      f"escalated {held_out['no_pass']:.3f}, mean attempts {held_out['attempts']:.2f}")
+```
+
+```text
+aligned  k = 1, 4, 16: escalated 0.74 0.36 0.07; wrong among accepted 0.05 0.05 0.07
+hackable k = 1, 4, 16: escalated 0.87 0.58 0.12; wrong among accepted 0.65 0.64 0.62
+tuned: threshold 7.02, k = 16
+held out: wrong answers shipped 0.059 (one attempt, no gate: 0.461), escalated 0.025, mean attempts 4.17
+```
+
+Retries cut escalations with both judges. But only the aligned judge's passes can be trusted: about 5% of the answers it accepts are wrong, against 64% for the hackable judge. Retrying until a fooled judge says yes ships wrong answers. The tuned gate allows up to 16 attempts, but most tasks pass early, so it makes 4.2 attempts on average. On held-out tasks it ships a wrong answer for 5.9% of tasks and escalates 2.5%, while a single attempt without a gate is wrong 46% of the time.
+
+**Your own agent.** Run the agent *n* times on each task of a development set (say *n* = 8), without stopping at a pass. Score every attempt with the judge, and label attempts with the gold standard: a checker, or human review of a random sample. Logs of a live gate cannot be used, because they stop at the first pass. Then, from a file with one row per attempt:
+
+```bash
+optimize-llm-judge import attempts.csv --task task_id --judge judge_score --gold human_label -o scores.jsonl
+optimize-llm-judge gate scores.jsonl --judge judge_score --max-escalation 0.1 --holdout 0.3 --out gate
+```
+
+`import` reads CSV, TSV, JSONL or JSON (`olj.read_logs` does the same in Python). Blank labels are allowed: those attempts are left out, so pick the attempts to label at random, not only the accepted ones. `gate` prints the chosen threshold and *k* with held-out estimates, and writes every setting it tried and a plot of errors against escalations. With `--fallback best` the agent returns its best-scored attempt instead of escalating, and `--max-attempts` limits the mean number of attempts.
+
+**DSPy.** `dspy.BestOfN(module, N, reward_fn, threshold)` is this gate with `fallback="best"`: it returns the first attempt whose reward reaches the threshold, or else the best attempt. The adapter (experimental; `pip install "optimize-llm-judge[dspy]"`) makes attempts on a development set the way `BestOfN` makes them, and recommends `N` and `threshold`:
+
+```python
+import dspy
+from optimize_llm_judge.integrations.dspy import collect_attempts, recommend_best_of_n
+
+dspy.configure(lm=dspy.LM("openai/gpt-4o-mini"))
+qa = dspy.ChainOfThought("question -> answer")
+judge = dspy.Predict("question, answer -> correct: bool")
+
+
+def reward_fn(args, pred):                  # the judge that BestOfN consults
+    return float(judge(question=args["question"], answer=pred.answer).correct)
+
+
+def metric(example, pred, trace=None):      # the gold standard: the labelled answer
+    return example.answer.strip().lower() == pred.answer.strip().lower()
+
+
+# devset: labelled examples, e.g. dspy.Example(question="...", answer="...").with_inputs("question")
+table = collect_attempts(qa, devset, reward_fn, metric, n=8)   # 8 attempts per example, made as BestOfN makes them
+print(recommend_best_of_n(table, holdout=0.3))                 # the dspy.BestOfN(...) line to use, with its estimated error
+```
+
+For every order of the collected attempts, the estimate agrees with what `dspy.BestOfN` itself returns; a test checks this against DSPy to rounding error. The adapter does not apply to `dspy.Refine`, whose attempts depend on each other. [`docs/theory.md`](docs/theory.md#7-quality-gates-accept-retry-or-escalate) derives the formulas.
 
 ## What it computes
 
