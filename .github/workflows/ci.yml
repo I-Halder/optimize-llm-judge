@@ -44,7 +44,9 @@ jobs:
       - name: Install with DSPy
         run: python -m pip install --upgrade pip && pip install -e ".[dev,dspy]"
       - name: Test the DSPy adapter against dspy.BestOfN
-        run: pytest -q tests/test_integrations.py
+        env:
+          OLJ_REQUIRE_DSPY: "1"
+        run: pytest -q -rs tests/test_integrations.py
 
   package:
     runs-on: ubuntu-latest

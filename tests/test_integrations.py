@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import itertools
 import math
+import os
 import re
 import unittest
 from pathlib import Path
@@ -17,6 +18,8 @@ try:
     import dspy
     from dspy.utils import DummyLM
 except ImportError:  # optional dependency
+    if os.environ.get("OLJ_REQUIRE_DSPY"):  # set by the CI job "integrations", so these tests cannot be skipped silently
+        raise
     dspy = None
 
 README = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
