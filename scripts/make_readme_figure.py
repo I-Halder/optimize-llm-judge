@@ -1,11 +1,15 @@
 #!/usr/bin/env python
-"""Figure at the top of the README: error of the picked answer against the number of samples k.
+"""Figures in the README.
 
-It uses the synthetic data of ``optimize-llm-judge demo`` (400 questions, 32 answers each, seed 0).
-The ``aligned`` judge keeps improving as k grows. The ``hackable`` judge also rewards a surface feature
-that wrong answers have more of, so it does best at a small k and gets worse after that.
+* ``error_vs_k.png`` (top of the README): error of the picked answer against the number of samples k,
+  on the synthetic data of ``optimize-llm-judge demo`` (400 questions, 32 answers each, seed 0).
+  The ``aligned`` judge keeps improving as k grows. The ``hackable`` judge also rewards a surface feature
+  that wrong answers have more of, so it does best at a small k and gets worse after that.
+* ``gate_tradeoff.png`` (Quick start 6): every threshold and attempt budget k that ``tune_gate`` tried in
+  the quality-gate example (400 tasks, 16 attempts each, seed 0), drawn with ``plot_gate``, the plot that
+  ``optimize-llm-judge gate --out`` writes.
 
-    python scripts/make_readme_figure.py          # writes docs/figures/error_vs_k.png
+    python scripts/make_readme_figure.py          # writes both into docs/figures/
 """
 from __future__ import annotations
 
@@ -64,12 +68,28 @@ def make_figure(png: Path, seed: int = 0):
     return fig, curves, random_pick
 
 
+def make_gate_figure(png: Path, seed: int = 0):
+    """The trade-off plot of the quality-gate example in the README (same data and settings)."""
+    from optimize_llm_judge.plotting import plot_gate
+
+    plt.rcParams.update(STYLE)
+    table = synthetic_table(n_questions=400, n_answers=16, seed=seed)
+    tuned = olj.tune_gate(table, "aligned", max_escalation=0.10, holdout=0.3)
+    fig, ax = plt.subplots(figsize=(7.0, 3.7))
+    plot_gate(tuned, ax=ax)
+    png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png)
+    return fig, tuned
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--png", type=Path, default=Path("docs/figures/error_vs_k.png"))
+    ap.add_argument("--gate-png", type=Path, default=Path("docs/figures/gate_tradeoff.png"))
     a = ap.parse_args(argv)
     make_figure(a.png)
-    print(f"wrote {a.png}")
+    make_gate_figure(a.gate_png)
+    print(f"wrote {a.png} and {a.gate_png}")
 
 
 if __name__ == "__main__":

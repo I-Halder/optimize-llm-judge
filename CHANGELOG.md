@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-15)
 
 Quality gates for AI agents: accept the first attempt a judge passes, retry, or escalate.
 
@@ -10,6 +10,7 @@ Quality gates for AI agents: accept the first attempt a judge passes, retry, or 
 - `optimize-llm-judge gate`: the tuner on a scores file or run directory; writes the grid, a summary and a trade-off plot.
 - `optimize_llm_judge.integrations.dspy` (experimental, `pip install "optimize-llm-judge[dspy]"`, dspy >= 3.0.3): collects attempts on a development set as `dspy.BestOfN` makes them and recommends `N` and `threshold`. A test runs `dspy.BestOfN` on every order of a pool and matches the estimate to rounding error.
 - `docs/theory.md` section 7: the gate's estimators and why they are unbiased.
+- README: the gate example's trade-off plot (`scripts/make_readme_figure.py` draws both README figures).
 - Two unclosed files (the `python_tests` checker and a test) are now closed.
 
 ## 0.1.0 (2026-11-29)

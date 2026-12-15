@@ -3,8 +3,8 @@ message: "If you use this software, please cite it as below."
 title: "optimize-llm-judge"
 abstract: "Optimize best-of-k selection with LLM judges: exact error vs number of samples, selection temperature and judge weights, from one pool of samples."
 type: software
-version: 0.1.0
-date-released: "2026-11-29"
+version: 0.2.0
+date-released: "2026-12-15"
 license: MIT
 repository-code: "https://github.com/I-Halder/optimize-llm-judge"
 keywords:

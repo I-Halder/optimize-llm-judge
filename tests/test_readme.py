@@ -230,6 +230,16 @@ class ReadmeConfigs(unittest.TestCase):
                 os.chdir(cwd)
 
 
+class ReadmeLinks(unittest.TestCase):
+    def test_relative_links_and_images_point_to_files_in_the_repo(self):
+        # the release workflow pins these links to the release tag for PyPI, so each must exist
+        targets = re.findall(r"\]\((?!https?://|#|mailto:)([^)\s]+)\)", README)
+        self.assertIn("docs/figures/gate_tradeoff.png", targets)
+        for t in targets:
+            with self.subTest(link=t):
+                self.assertTrue((ROOT / t.split("#")[0]).exists())
+
+
 class ReadmeCommands(unittest.TestCase):
     def test_commands_and_flags_exist(self):
         from optimize_llm_judge.cli import build_parser

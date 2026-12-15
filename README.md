@@ -217,7 +217,15 @@ tuned: threshold 7.02, k = 16
 held out: wrong answers shipped 0.059 (one attempt, no gate: 0.461), escalated 0.025, mean attempts 4.17
 ```
 
-Retries cut escalations with both judges. But only the aligned judge's passes can be trusted: about 5% of the answers it accepts are wrong, against 64% for the hackable judge. Retrying until a fooled judge says yes ships wrong answers. The tuned gate allows up to 16 attempts, but most tasks pass early, so it makes 4.2 attempts on average. On held-out tasks it ships a wrong answer for 5.9% of tasks and escalates 2.5%, while a single attempt without a gate is wrong 46% of the time.
+**What the example shows** (synthetic data, threshold 7)
+
+- Retries cut escalations with both judges. For the aligned judge they fall from 74% to 36% to 7% at *k* = 1, 4 and 16.
+- Only about 5–7% of the answers the aligned judge accepts are wrong. For the hackable judge it is 62–65%. Retrying until a fooled judge says yes ships wrong answers.
+- The tuner, limited to 10% escalations, chose threshold 7.02 and *k* = 16. On held-out tasks it ships a wrong answer for 5.9% of tasks, against 46.1% for a single attempt. It escalates 2.5% of tasks and uses 4.17 attempts on average.
+
+![Wrong answers shipped against the share of tasks escalated, for every threshold and attempt budget k that tune_gate tried; the chosen setting sits on the frontier at the 10% escalation limit](docs/figures/gate_tradeoff.png)
+
+*Every threshold and attempt budget k that `tune_gate` tried in the example above, on its tuning tasks. Each dot is one setting: the share of tasks it escalates (x) against the share of tasks for which it ships a wrong answer (y); the colour is k. The black line is the frontier, where no other setting is better on both axes. The dashed line is the 10% limit on escalations, and the star is the chosen setting. `optimize-llm-judge gate --out` draws this plot for your data.*
 
 **Your own agent.** Run the agent *n* times on each task of a development set (say *n* = 8), without stopping at a pass. Score every attempt with the judge, and label attempts with the gold standard: a checker, or human review of a random sample. Logs of a live gate cannot be used, because they stop at the first pass. Then, from a file with one row per attempt:
 
@@ -292,7 +300,7 @@ If you use `optimize-llm-judge` in your work, please cite it (the same metadata 
   author  = {Halder, Indranil and Banerjee, Annesya},
   title   = {optimize-llm-judge: Optimize best-of-k selection with {LLM} judges},
   year    = {2026},
-  version = {0.1.0},
+  version = {0.2.0},
   url     = {https://github.com/I-Halder/optimize-llm-judge}
 }
 ```
