@@ -27,6 +27,7 @@ import logging
 import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from decimal import ROUND_FLOOR, Decimal
 from typing import Any
 
 import numpy as np
@@ -128,6 +129,21 @@ def collect_attempts(
                       answer_ids=aid, meta=meta)
 
 
+def _short_threshold(threshold: float, rewards: np.ndarray) -> float:
+    """Round down without admitting a previously rejected reward."""
+    if not math.isfinite(threshold) or threshold.is_integer():
+        return threshold
+    lower = np.max(rewards[rewards < threshold], initial=-math.inf)
+    if not math.isfinite(lower):
+        return threshold
+    value = Decimal(str(threshold))
+    for places in range(-value.as_tuple().exponent):
+        candidate = float(value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_FLOOR))
+        if lower < candidate <= threshold and len(repr(candidate)) < len(repr(threshold)):
+            return candidate
+    return threshold
+
+
 def _literal(t: float) -> str:
     if math.isinf(t):
         return 'float("inf")' if t > 0 else 'float("-inf")'
@@ -191,4 +207,7 @@ def recommend_best_of_n(
     if res.holdout is not None:
         hold = dict(res.holdout)
         hold["best"] = res.holdout[rule]
-    return BestOfNRecommendation(int(pick["k"]), float(pick["threshold"]), pick, hold, res)
+    threshold = float(pick["threshold"])
+    if judge not in table.lower_is_better:
+        threshold = _short_threshold(threshold, table.scores[judge])
+    return BestOfNRecommendation(int(pick["k"]), threshold, pick, hold, res)

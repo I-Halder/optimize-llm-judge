@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from optimize_llm_judge.integrations.dspy import _literal, recommend_best_of_n
+from optimize_llm_judge.gate import gate_curve
+from optimize_llm_judge.integrations.dspy import _literal, _short_threshold, recommend_best_of_n
 from optimize_llm_judge.simulate import synthetic_table
 
 try:
@@ -39,6 +40,23 @@ class Recommendation(unittest.TestCase):
         self.assertLessEqual(cheap.estimate["attempts"], best.estimate["attempts"] + 1e-12)
         with self.assertRaises(ValueError):
             recommend_best_of_n(table, judge="aligned", rule="median")
+
+    def test_short_threshold_preserves_each_gate_estimate(self):
+        table = synthetic_table(400, 16, seed=0)
+        rec = recommend_best_of_n(table, judge="aligned", max_n=8)
+        original = rec.tune.best["threshold"]
+        self.assertIn("threshold=9.632)", rec.code())
+        self.assertLess(len(str(rec.threshold)), len(str(original)))
+        before = gate_curve(table, "aligned", original, fallback="best")
+        after = gate_curve(table, "aligned", rec.threshold, fallback="best")
+        for metric, values in before.per_question.items():
+            np.testing.assert_array_equal(values, after.per_question[metric])
+
+    def test_short_threshold_excludes_the_lower_bound(self):
+        rewards = np.array([-1.3, -1.23456, np.nan])
+        self.assertEqual(_short_threshold(-1.23456, rewards), -1.24)
+        for threshold in (math.inf, -math.inf, -1.3):
+            self.assertEqual(_short_threshold(threshold, rewards), threshold)
 
     def test_threshold_literals_are_valid_python(self):
         self.assertEqual(_literal(math.inf), 'float("inf")')
