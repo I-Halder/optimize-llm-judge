@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README reorganised around the agent quality gate: it opens with the gate's trade-off plot and the three gate steps (run once, score once, get every setting); the Quick start covers the gate example, your own agent and DSPy; best-of-k sampling has its own section with the error-vs-k figure; "What it computes" starts with the gate's formulas.
+
 ## 0.2.0 (2026-12-15)
 
 Quality gates for AI agents: accept the first attempt a judge passes, retry, or escalate.

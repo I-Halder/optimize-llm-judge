@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 """Figures in the README.
 
-* ``error_vs_k.png`` (top of the README): error of the picked answer against the number of samples k,
+* ``error_vs_k.png`` (section "Best-of-k sampling"): error of the picked answer against the number of samples k,
   on the synthetic data of ``optimize-llm-judge demo`` (400 questions, 32 answers each, seed 0).
   The ``aligned`` judge keeps improving as k grows. The ``hackable`` judge also rewards a surface feature
   that wrong answers have more of, so it does best at a small k and gets worse after that.
-* ``gate_tradeoff.png`` (Quick start 6): every threshold and attempt budget k that ``tune_gate`` tried in
+* ``gate_tradeoff.png`` (top of the README): every threshold and attempt budget k that ``tune_gate`` tried in
   the quality-gate example (400 tasks, 16 attempts each, seed 0), drawn with ``plot_gate``, the plot that
   ``optimize-llm-judge gate --out`` writes.
 
