@@ -12,6 +12,7 @@ from optimize_llm_judge.analysis import error_curve, oracle_curve, prepare, rand
 from optimize_llm_judge.checkers import ChoiceChecker, MathChecker, PythonTestChecker
 from optimize_llm_judge.data import Question, ScoreTable
 from optimize_llm_judge.estimators import subset_expectation
+from optimize_llm_judge.gate import tune_gate
 from optimize_llm_judge.selection import expected_gold
 from optimize_llm_judge.templates import BUILTIN_TEMPLATES, Template, get_template, parse_score
 
@@ -24,6 +25,18 @@ def _ragged(seed=0, Q=40, K=8, short=(0, 1), short_size=4):
         gold[q, short_size:] = np.nan
         s[q, short_size:] = np.nan
     return ScoreTable(gold, {"j": s, "h": -s + rng.normal(0, 1, (Q, K))})
+
+
+class TestGateBaselines(unittest.TestCase):
+    def test_loss_judge_uses_all_attempts_for_best_of_k(self):
+        gold = np.tile([1.0, 0.0], (10, 1))
+        table = ScoreTable(gold, {"loss": 1 - gold}, lower_is_better=["loss"])
+        result = tune_gate(table, "loss", k=[2], holdout=0.3, fallback="best")
+        best = result.holdout["best_of_k"]
+        self.assertEqual(best["attempts"], 2.0)
+        self.assertEqual(best["error"], 0.0)
+        self.assertEqual(best["no_pass"], 1.0)
+        self.assertEqual(result.holdout["one_attempt"]["no_pass"], 0.0)
 
 
 class TestPools(unittest.TestCase):

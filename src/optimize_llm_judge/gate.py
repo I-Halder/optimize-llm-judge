@@ -195,9 +195,10 @@ def gate_curve(
     """Error, escalation rate and expected attempts of a first-pass gate, for each budget ``k``.
 
     An attempt passes if the judge's score is ``>= threshold`` (``<=`` for a
-    judge in ``table.lower_is_better``). ``threshold=-inf`` accepts the first
-    attempt; ``threshold=inf`` never accepts, which with ``fallback="best"``
-    is plain best-of-k at ``T = 0``. ``k``, ``missing`` and ``pool_policy``
+    judge in ``table.lower_is_better``). For higher-is-better scores, ``-inf``
+    accepts the first scored attempt and ``inf`` rejects all attempts. Reverse
+    these signs for lower-is-better scores. Rejecting every attempt with
+    ``fallback="best"`` gives plain best-of-k at ``T = 0``. ``k``, ``missing`` and ``pool_policy``
     are as in :func:`optimize_llm_judge.error_curve`.
 
     The pool must hold independent attempts that were all scored, including
@@ -342,9 +343,10 @@ def tune_gate(
         for tag, cfg in (("best", best), ("one_se", one)):
             g = gate_curve(test_tbl, judge, cfg["threshold"], [cfg["k"]], fallback=fallback, missing=missing)
             hold[tag] = g.to_records()[0]
-        one_attempt = gate_curve(test_tbl, judge, -INF, [1], fallback=fallback, missing=missing)
+        accept_all = INF if judge in table.lower_is_better else -INF
+        one_attempt = gate_curve(test_tbl, judge, accept_all, [1], fallback=fallback, missing=missing)
         hold["one_attempt"] = one_attempt.to_records()[0]
-        bok = gate_curve(test_tbl, judge, INF, [best["k"]], fallback="best", missing=missing)
+        bok = gate_curve(test_tbl, judge, -accept_all, [best["k"]], fallback="best", missing=missing)
         hold["best_of_k"] = bok.to_records()[0]
     settings = {"judge": judge, "fallback": fallback, "k": [int(x) for x in ks], "thresholds": grid,
                 "max_escalation": max_escalation, "max_attempts": max_attempts, "cost_per_attempt": cost_per_attempt,
