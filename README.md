@@ -4,7 +4,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/optimize-llm-judge.svg)](https://pypi.org/project/optimize-llm-judge/)
 [![CI](https://github.com/I-Halder/optimize-llm-judge/actions/workflows/ci.yml/badge.svg)](https://github.com/I-Halder/optimize-llm-judge/actions/workflows/ci.yml)
-[![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue.svg)](pyproject.toml)
+[![Python 3.10–3.14](https://img.shields.io/badge/python-3.10%E2%80%933.14-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ![Wrong answers shipped against the share of tasks escalated, for every threshold and attempt budget k that tune_gate tried; the chosen setting sits on the frontier at the 10% escalation limit](docs/figures/gate_tradeoff.png)
