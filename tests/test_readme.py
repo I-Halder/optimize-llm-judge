@@ -133,6 +133,33 @@ class ReadmeSeveralJudgesCommand(unittest.TestCase):
 
 
 class ReadmeGateCommands(unittest.TestCase):
+    def test_agent_gate_example_runs_on_the_committed_csv(self):
+        import shutil
+
+        from optimize_llm_judge.cli import main
+
+        example = ROOT / "examples" / "agent_gate"
+        readme = (example / "README.md").read_text(encoding="utf-8")
+        lines = re.findall(r"^optimize-llm-judge (.+)$", readme, flags=re.M)
+        self.assertEqual([line.split()[0] for line in lines], ["import", "gate"])
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copyfile(example / "attempts.csv", Path(d) / "attempts.csv")
+            cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                for line in lines:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(main(line.split()), 0, line)
+                summary = json.loads(Path("gate/gate_summary.json").read_text(encoding="utf-8"))
+                self.assertEqual(summary["best"]["k"], 7)
+                self.assertAlmostEqual(summary["best"]["threshold"], 5.9464)
+                self.assertLessEqual(summary["best"]["no_pass"], 0.1)
+                self.assertAlmostEqual(summary["holdout"]["best"]["no_pass"], 0.2)
+                self.assertAlmostEqual(summary["holdout"]["best"]["error"], 0.25)
+                self.assertTrue(Path("gate/gate_tradeoff.png").is_file())
+            finally:
+                os.chdir(cwd)
+
     def test_import_and_gate_commands_run_on_an_attempts_file(self):
         import csv
 
