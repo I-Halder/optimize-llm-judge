@@ -5,6 +5,8 @@
 - `tune_gate`: the hold-out baselines (one attempt without a gate, and best-of-k without a threshold) now respect judges whose low scores are good. Before, best-of-k stopped at the first attempt for such judges, and with `fallback="escalate"` the one-attempt baseline escalated every task (#7, #8; thanks @lw-liuwang).
 - DSPy adapter: `recommend_best_of_n` prints the shortest threshold that makes the same decisions on the data, for example `threshold=9.632` instead of `9.632588070187154`; `estimate["threshold"]` keeps the tuned value (#3, #6; thanks @lw-liuwang).
 - README reorganised around the agent quality gate: it opens with the gate's trade-off plot and the three gate steps (run once, score once, get every setting); the Quick start covers the gate example, your own agent and DSPy; best-of-k sampling has its own section with the error-vs-k figure; "What it computes" starts with the gate's formulas.
+- Python 3.14: added to the CI matrix, the classifiers and the README badge (#1, #9; thanks @AlTisl).
+- `examples/agent_gate/`: a worked example that tunes a gate from a CSV of agent attempts (50 synthetic tasks, eight attempts each, one label per task left blank), with a fixed-seed generator and a test that runs the example's README commands; linked from Quick start section 2 (#5, #10; thanks @exitliqllm).
 
 ## 0.2.0 (2026-12-15)
 

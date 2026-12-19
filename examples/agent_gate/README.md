@@ -30,6 +30,7 @@ It escalates the task if none of the `k = 7` attempts pass.
 Open `gate/gate_summary.json`. Compare `best` (tuning) with `holdout.best` (held out).
 
 - `no_pass` is the share of tasks escalated. It rises from 8.6% to 20%.
+  Only 15 tasks are held out, so one task moves this share by about 7 points.
   The 10% limit applies during tuning. It is not a guarantee on new tasks.
 - `error` is the share of all tasks that get a wrong answer from the gate.
   On held-out tasks it is 25%. Compare that with 68.6% for `one attempt, no gate` in the printed results.

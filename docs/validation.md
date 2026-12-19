@@ -5,7 +5,7 @@ end-to-end run with real models on a jailbreak benchmark.
 
 ## 1. Estimators (offline)
 
-The test suite runs on every push (Python 3.10–3.13):
+The test suite runs on every push (Python 3.10–3.14):
 
 * **Exactness.** For random pools with ties, missing answers and
   temperatures $T\in\{0, 10^{-3}, \dots, 10^{4}, \infty\}$, the exact estimators
