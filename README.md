@@ -75,6 +75,8 @@ The figure at the top of this page shows every setting that `tune_gate` tried.
 
 ### 2. Tune the gate of your own agent
 
+Try the [worked example with a sample CSV](examples/agent_gate/README.md) before collecting your own attempts.
+
 Run the agent *n* times on each task of a development set (say *n* = 8), without stopping at a pass. Score every attempt with the judge, and label attempts with the gold standard: a checker, or human review of a random sample. Logs of a live gate cannot be used, because they stop at the first pass. Then, from a file with one row per attempt:
 
 ```bash
