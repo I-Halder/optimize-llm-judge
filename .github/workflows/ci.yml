@@ -59,6 +59,7 @@ jobs:
         run: |
           python -m pip install --upgrade build twine
           python -m build
+          python -m zipfile -l dist/*.whl | grep optimize_llm_judge/py.typed
           twine check --strict dist/*
       - name: Install the wheel in a clean environment
         run: |

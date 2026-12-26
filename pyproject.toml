@@ -46,6 +46,9 @@ version = { attr = "optimize_llm_judge._version.__version__" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+optimize_llm_judge = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
