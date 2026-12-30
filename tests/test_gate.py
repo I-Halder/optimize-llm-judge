@@ -189,6 +189,20 @@ class Tuning(unittest.TestCase):
     def setUp(self):
         self.table = synthetic_table(200, 8, seed=5)
 
+    def test_grid_counts_only_distinct_tuning_scores(self):
+        table = synthetic_table(20, 4, seed=0)
+        with self.assertNoLogs("optimize_llm_judge.gate", level="INFO"):
+            result = tune_gate(table, "aligned", fallback="best", holdout=0.5)
+        self.assertEqual(result.settings["n_distinct_scores"], 40)
+        self.assertFalse(result.settings["grid_thinned"])
+
+    def test_explicit_thresholds_skip_grid_sampling(self):
+        with self.assertNoLogs("optimize_llm_judge.gate", level="INFO"):
+            result = tune_gate(self.table, "aligned", fallback="best", thresholds=range(55))
+        self.assertEqual(result.settings["thresholds"], list(range(55)))
+        self.assertNotIn("n_distinct_scores", result.settings)
+        self.assertNotIn("grid_thinned", result.settings)
+
     def test_choice_is_the_best_feasible_setting_and_one_se_is_cheaper(self):
         res = tune_gate(self.table, "aligned", max_escalation=0.2, max_attempts=3)
         feasible = [r for r in res.table if r["no_pass"] <= 0.2 + 1e-12 and r["attempts"] <= 3 + 1e-12]
@@ -244,6 +258,29 @@ class GateCommand(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = main(argv)
         return code, out.getvalue()
+
+    def test_reports_only_thinned_grids(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = str(Path(d, "scores.jsonl"))
+            for n in (50, 51):
+                with self.subTest(n=n):
+                    scores = (np.arange(52) % n).reshape(13, 4)
+                    table = ScoreTable((scores >= 25).astype(float), {"j": scores.astype(float)})
+                    table.to_jsonl(path)
+                    capture = self.assertLogs if n > 50 else self.assertNoLogs
+                    with capture("optimize_llm_judge.gate", level="INFO") as logs:
+                        code, out = self.run_cli(["gate", path, "--judge", "j", "--fallback", "best", "--json"])
+                    self.assertEqual(code, 0)
+                    settings = json.loads(out[out.index("{"):])["settings"]
+                    self.assertEqual(settings["n_distinct_scores"], n)
+                    self.assertEqual(settings["grid_thinned"], n > 50)
+                    self.assertIn("thresholds tried=52", out)
+                    if n > 50:
+                        self.assertEqual(len(logs.records), 1)
+                        self.assertIn("from 51 distinct scores", out)
+                        self.assertIn("--thresholds", out)
+                    else:
+                        self.assertNotIn("distinct scores", out)
 
     def test_writes_the_grid_the_summary_and_the_plot(self):
         import matplotlib

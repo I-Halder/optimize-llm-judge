@@ -86,6 +86,8 @@ optimize-llm-judge gate scores.jsonl --judge judge_score --max-escalation 0.1 --
 
 `import` reads CSV, TSV, JSONL or JSON (`olj.read_logs` does the same in Python). Blank labels are allowed: those attempts are left out, so pick the attempts to label at random, not only the accepted ones. `gate` prints the chosen threshold and *k* with held-out estimates, and writes every setting it tried and a plot of errors against escalations. With `--fallback best` the agent returns its best-scored attempt instead of escalating, and `--max-attempts` limits the mean number of attempts.
 
+By default, `gate` tries up to 50 distinct scores from the tuning set, plus the two infinite thresholds. If it samples fewer scores than are available, the output shows the original count. Use `--thresholds` to supply your own list.
+
 ### 3. DSPy: choose `N` and `threshold` for `dspy.BestOfN`
 
 `dspy.BestOfN(module, N, reward_fn, threshold)` is this gate with `fallback="best"`: it returns the first attempt whose reward reaches the threshold, or else the best attempt. The adapter (experimental; `pip install "optimize-llm-judge[dspy]"`) makes attempts on a development set the way `BestOfN` makes them, and recommends `N` and `threshold`:
