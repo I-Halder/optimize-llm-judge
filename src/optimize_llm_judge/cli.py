@@ -307,8 +307,9 @@ def _cmd_gate(args) -> int:
                     cost_per_escalation=args.cost_per_escalation, holdout=args.holdout, seed=args.seed,
                     missing=args.missing, pool_policy=args.pool_policy)
     st, esc = res.settings, args.fallback == "escalate"
+    thinned = f" (from {st['n_distinct_scores']} distinct scores; pass --thresholds to choose them)" if st.get("grid_thinned") else ""
     print(f"judge={args.judge}  fallback={args.fallback}  tasks: {st['n_tune_questions']} tuning, "
-          f"{st['n_holdout_questions']} held out  k={st['k'][0]}..{st['k'][-1]}  thresholds tried={len(st['thresholds'])}")
+          f"{st['n_holdout_questions']} held out  k={st['k'][0]}..{st['k'][-1]}  thresholds tried={len(st['thresholds'])}{thinned}")
     for tag, label in (("best", "chosen"), ("one_se", "cheapest within 1 SE")):
         r = getattr(res, tag)
         print(f"{label}: threshold={r['threshold']:g} k={r['k']}  {_gate_line(r, esc)}")

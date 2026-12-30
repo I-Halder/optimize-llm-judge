@@ -24,6 +24,7 @@ tasks.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ __all__ = ["FALLBACKS", "GateCurve", "GateTuneResult", "gate_curve", "tune_gate"
 FALLBACKS = ("escalate", "best")
 INF = float("inf")
 _METRICS = ("error", "no_pass", "attempts", "accepted_wrong")
+log = logging.getLogger(__name__)
 
 
 def _fmt(t: float) -> str:
@@ -218,12 +220,14 @@ def gate_curve(
     return GateCurve(nm, ks, per_q, cfg, tuple(table.question_ids), _pool_id(table))
 
 
-def _threshold_grid(table: ScoreTable, judge: str, max_thresholds: int) -> list[float]:
+def _threshold_grid(table: ScoreTable, judge: str, max_thresholds: int) -> tuple[list[float], int, bool]:
     raw = table.scores[judge][~np.isnan(table.gold)]
     vals = np.unique(raw[np.isfinite(raw)])
-    if vals.size > max_thresholds:
-        vals = vals[np.unique(np.round(np.linspace(0, vals.size - 1, max_thresholds)).astype(int))]
-    return [-INF, *(float(v) for v in vals), INF]
+    n_distinct = int(vals.size)
+    thinned = n_distinct > max_thresholds
+    if thinned:
+        vals = vals[np.unique(np.round(np.linspace(0, n_distinct - 1, max_thresholds)).astype(int))]
+    return [-INF, *(float(v) for v in vals), INF], n_distinct, thinned
 
 
 @dataclass
@@ -309,7 +313,14 @@ def tune_gate(
     if judge not in table.scores:
         raise KeyError(f"unknown judge {judge!r}; available: {table.judges}")
     tune_tbl, test_tbl = (table.split(holdout, seed) if holdout > 0 else (table, None))
-    grid = sorted({float(t) for t in thresholds}) if thresholds is not None else _threshold_grid(tune_tbl, judge, max_thresholds)
+    grid_info = {}
+    if thresholds is not None:
+        grid = sorted({float(t) for t in thresholds})
+    else:
+        grid, n_distinct, thinned = _threshold_grid(tune_tbl, judge, max_thresholds)
+        grid_info = {"n_distinct_scores": n_distinct, "grid_thinned": thinned}
+        if thinned:
+            log.info("Thinned the threshold grid for %r from %d distinct scores to %d scores", judge, n_distinct, max_thresholds)
     if not grid or any(math.isnan(t) for t in grid):
         raise ValueError("thresholds must be numbers (inf and -inf are allowed)")
     gold, s, scored = _oriented(tune_tbl, judge, missing)
@@ -349,6 +360,7 @@ def tune_gate(
         bok = gate_curve(test_tbl, judge, -accept_all, [best["k"]], fallback="best", missing=missing)
         hold["best_of_k"] = bok.to_records()[0]
     settings = {"judge": judge, "fallback": fallback, "k": [int(x) for x in ks], "thresholds": grid,
+                **grid_info,
                 "max_escalation": max_escalation, "max_attempts": max_attempts, "cost_per_attempt": cost_per_attempt,
                 "cost_per_escalation": cost_per_escalation, "holdout": holdout, "seed": seed, "missing": missing,
                 "pool_policy": pool_policy, "n_tune_questions": tune_tbl.Q,
